@@ -26,25 +26,38 @@ table{width:100%;border-collapse:collapse}th,td{padding:14px 16px;text-align:rig
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const URL="https://svnsoryfjwyhimioionl.supabase.co";
-const KEY="sb_publishable_VJ4JggwABDcY6h__fSEv2g_xgQ57mQr";
-const db=window.supabase.createClient(URL,KEY);
+const SUPABASE_URL="https://svnsoryfjwyhimioionl.supabase.co";
+const SUPABASE_KEY="sb_publishable_VJ4JggwABDcY6h__fSEv2g_xgQ57mQr";
 const slug=new URLSearchParams(location.search).get("event")||"ahmed-salma-demo";
 const rows=document.getElementById("rows");
 const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function showError(message){
+ document.getElementById("subtitle").textContent="حصلت مشكلة أثناء تحميل الطلبات";
+ rows.innerHTML='<tr><td colspan="4" class="error">'+safe(message)+'</td></tr>';
+}
 async function load(){
- const {data:event,error:eventError}=await db.from("events").select("id,groom_name,bride_name").eq("slug",slug).eq("is_published",true).single();
- if(eventError||!event){rows.innerHTML='<tr><td colspan="4" class="error">تعذر العثور على الدعوة.</td></tr>';document.getElementById("subtitle").textContent="تحقق من رابط لوحة الطلبات";return;}
- document.getElementById("title").textContent="طلبات "+event.groom_name+" و"+event.bride_name;
- document.getElementById("subtitle").textContent="كل ردود الضيوف على دعوة الزفاف";
- const {data,error}=await db.from("rsvps").select("guest_name,attending,guest_count,created_at").eq("event_id",event.id).order("created_at",{ascending:false});
- if(error){console.error("RSVP list error:",error);rows.innerHTML='<tr><td colspan="4" class="error">تعذر تحميل الردود: '+safe(error.message||"خطأ غير معروف")+'</td></tr>';return;}
- const list=data||[], yes=list.filter(x=>x.attending===true), no=list.filter(x=>x.attending===false);
- document.getElementById("total").textContent=list.length;
- document.getElementById("yes").textContent=yes.length;
- document.getElementById("no").textContent=no.length;
- if(!list.length){rows.innerHTML='<tr><td colspan="4" class="empty">لسه مفيش ردود. أول ما حد يأكد حضوره هتظهر هنا.</td></tr>';return;}
- rows.innerHTML=list.map(x=>'<tr><td>'+safe(x.guest_name)+'</td><td><span class="status '+(x.attending==="أعتذر عن الحضور"?"no":"")+'">'+safe(x.attending)+'</span></td><td>'+safe(x.guest_count)+'</td><td class="hide-mobile">'+new Date(x.created_at).toLocaleString("ar-EG")+'</td></tr>').join("");
+ document.getElementById("subtitle").textContent="جاري تحميل الطلبات...";
+ if(!window.supabase?.createClient){showError("مكتبة الاتصال بقاعدة البيانات لم يتم تحميلها. حدّث الصفحة.");return;}
+ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+ try{
+  const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error("الاتصال بقاعدة البيانات استغرق وقتًا طويلًا. جرّب تحديث الصفحة.")),12000));
+  const work=(async()=>{
+   const {data:event,error:eventError}=await db.from("events").select("id,groom_name,bride_name").eq("slug",slug).eq("is_published",true).single();
+   if(eventError) throw new Error("تعذر تحميل بيانات الدعوة: "+eventError.message);
+   if(!event) throw new Error("لم يتم العثور على الدعوة المطلوبة.");
+   document.getElementById("title").textContent="طلبات "+event.groom_name+" و"+event.bride_name;
+   document.getElementById("subtitle").textContent="كل ردود الضيوف على دعوة الزفاف";
+   const {data,error}=await db.from("rsvps").select("guest_name,attending,guest_count,created_at").eq("event_id",event.id).order("created_at",{ascending:false});
+   if(error) throw new Error("تعذر تحميل ردود الضيوف: "+error.message);
+   const list=data||[], yes=list.filter(x=>x.attending===true), no=list.filter(x=>x.attending===false);
+   document.getElementById("total").textContent=list.length;
+   document.getElementById("yes").textContent=yes.length;
+   document.getElementById("no").textContent=no.length;
+   if(!list.length){rows.innerHTML='<tr><td colspan="4" class="empty">لسه مفيش ردود. أول ما حد يأكد حضوره هتظهر هنا.</td></tr>';return;}
+   rows.innerHTML=list.map(x=>'<tr><td>'+safe(x.guest_name)+'</td><td><span class="status '+(x.attending===false?'no':'')+'">'+(x.attending===true?'يشرفني الحضور':'أعتذر عن الحضور')+'</span></td><td>'+safe(x.guest_count)+'</td><td class="hide-mobile">'+new Date(x.created_at).toLocaleString("ar-EG")+'</td></tr>').join("");
+  })();
+  await Promise.race([work,timeout]);
+ }catch(error){console.error("Dashboard load error:",error);showError(error.message||"خطأ غير معروف");}
 }
 document.getElementById("refresh").addEventListener("click",load);
 load();setInterval(load,15000);
