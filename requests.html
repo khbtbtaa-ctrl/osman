@@ -38,8 +38,8 @@ async function load(){
  document.getElementById("title").textContent="طلبات "+event.groom_name+" و"+event.bride_name;
  document.getElementById("subtitle").textContent="كل ردود الضيوف على دعوة الزفاف";
  const {data,error}=await db.from("rsvps").select("guest_name,attending,guest_count,created_at").eq("event_id",event.id).order("created_at",{ascending:false});
- if(error){rows.innerHTML='<tr><td colspan="4" class="error">قاعدة البيانات لا تسمح بعرض الطلبات حتى الآن. يلزم تفعيل صلاحية القراءة العامة من إعدادات قاعدة البيانات.</td></tr>';return;}
- const list=data||[], yes=list.filter(x=>x.attending==="يشرفني الحضور"), no=list.filter(x=>x.attending==="أعتذر عن الحضور");
+ if(error){console.error("RSVP list error:",error);rows.innerHTML='<tr><td colspan="4" class="error">تعذر تحميل الردود: '+safe(error.message||"خطأ غير معروف")+'</td></tr>';return;}
+ const list=data||[], yes=list.filter(x=>x.attending===true), no=list.filter(x=>x.attending===false);
  document.getElementById("total").textContent=list.length;
  document.getElementById("yes").textContent=yes.length;
  document.getElementById("no").textContent=no.length;
