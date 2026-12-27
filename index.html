@@ -159,10 +159,16 @@
 
   <footer>بكل الحب، <span>أحمد & سلمى</span><br><small style="font:11px var(--sans);color:#a69c8f">نورتونا وشرفتونا</small></footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    // تاريخ تجريبي قابل للتعديل من هنا
-    const weddingDate = new Date("2027-02-14T20:00:00+02:00").getTime();
+    const SUPABASE_URL = "https://svnsoryfjwyhimioionl.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_VJ4JggwABDcY6h__fSEv2g_xgQ57mQr";
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const eventSlug = new URLSearchParams(location.search).get("event") || "ahmed-salma-demo";
+    let currentEvent = null;
+    let weddingDate = new Date("2027-02-14T20:00:00+02:00").getTime();
     const pad = n => String(n).padStart(2,"0");
+
     function updateCountdown(){
       const diff = Math.max(0, weddingDate - Date.now());
       const values = {
@@ -173,13 +179,66 @@
       };
       Object.entries(values).forEach(([id,value])=>document.getElementById(id).textContent=pad(value));
     }
-    updateCountdown(); setInterval(updateCountdown,1000);
-    document.getElementById("rsvpForm").addEventListener("submit",function(e){
+
+    async function loadInvitation(){
+      const { data, error } = await supabase.from("events")
+        .select("*").eq("slug", eventSlug).eq("is_published", true).single();
+      if(error || !data){
+        document.querySelector("#rsvpForm button").disabled = true;
+        document.querySelector(".note").textContent = "تعذر تحميل الدعوة. تأكد من رابط الدعوة.";
+        console.error("Invitation load error:", error);
+        return;
+      }
+      currentEvent = data;
+      document.title = "دعوة زفاف | " + data.groom_name + " & " + data.bride_name;
+      const names = document.querySelectorAll(".invite h1");
+      names[0].textContent = data.groom_name;
+      names[1].textContent = data.bride_name;
+      const date = new Date(data.event_date);
+      document.querySelector(".date-line").textContent =
+        date.toLocaleDateString("ar-EG", {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+      const detailText = document.querySelectorAll(".detail p");
+      detailText[0].innerHTML = date.toLocaleDateString("ar-EG", {weekday:"long", day:"numeric", month:"long", year:"numeric"}) +
+        "<br>من الساعة " + date.toLocaleTimeString("ar-EG", {hour:"numeric", minute:"2-digit"});
+      detailText[1].innerHTML = (data.venue_name || "") + "<br>" + (data.venue_address || "");
+      document.querySelector(".venue-card h3").textContent = data.venue_name || "";
+      document.querySelector(".venue-card p").innerHTML = (data.venue_address || "") + "<br>يرجى الوصول قبل الموعد بقليل.";
+      if(data.maps_url) document.querySelector(".venue-card .btn").href = data.maps_url;
+      document.querySelector("footer").innerHTML = 'بكل الحب، <span>' + data.groom_name + ' & ' + data.bride_name +
+        '</span><br><small style="font:11px var(--sans);color:#a69c8f">نورتونا وشرفتونا</small>';
+      weddingDate = date.getTime();
+      updateCountdown();
+      document.querySelector(".note").textContent = "سيتم تسجيل تأكيدكم مباشرة.";
+    }
+
+    updateCountdown();
+    setInterval(updateCountdown,1000);
+    loadInvitation();
+
+    document.getElementById("rsvpForm").addEventListener("submit", async function(e){
       e.preventDefault();
-      const name=document.getElementById("guestName").value.trim();
-      const attendance=document.getElementById("attendance").value;
-      const guests=document.getElementById("guests").value;
-      alert(`شكرًا يا ${name} ❤️\n${attendance}\nعدد الأفراد: ${guests}\n\nهذا نموذج تجريبي، ولم يتم إرسال الرد فعليًا.`);
+      if(!currentEvent){ alert("الدعوة لم تُحمّل بعد، حاول مرة أخرى."); return; }
+      const button = this.querySelector("button");
+      const name = document.getElementById("guestName").value.trim();
+      const attendance = document.getElementById("attendance").value;
+      const guests = Number(document.getElementById("guests").value);
+      button.disabled = true;
+      button.textContent = "جارٍ إرسال التأكيد...";
+      const { error } = await supabase.from("rsvps").insert({
+        event_id: currentEvent.id,
+        guest_name: name,
+        attending: attendance,
+        guest_count: guests
+      });
+      button.disabled = false;
+      button.textContent = "إرسال التأكيد";
+      if(error){
+        console.error("RSVP insert error:", error);
+        alert("حصلت مشكلة أثناء إرسال التأكيد. حاول مرة أخرى.");
+        return;
+      }
+      alert("شكرًا يا " + name + " ❤️ تم تسجيل تأكيدك بنجاح.");
+      this.reset();
     });
   </script>
 </body>
