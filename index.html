@@ -138,7 +138,7 @@
       <div class="kicker">KINDLY REPLY</div>
       <h2>هل سنراك هناك؟</h2>
       <p class="lead">يسعدنا تأكيد حضوركم حتى نستعد لاستقبالكم بأفضل شكل.</p>
-      <form id="rsvpForm">
+      <form id="rsvpForm" onsubmit="event.preventDefault(); return false;">
         <label for="guestName">الاسم</label>
         <input id="guestName" name="guestName" placeholder="اكتب اسمك" required>
         <label for="attendance">تأكيد الحضور</label>
@@ -163,7 +163,7 @@
   <script>
     const SUPABASE_URL = "https://svnsoryfjwyhimioionl.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_VJ4JggwABDcY6h__fSEv2g_xgQ57mQr";
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const sb = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
     const eventSlug = new URLSearchParams(location.search).get("event") || "ahmed-salma-demo";
     let currentEvent = null;
     let weddingDate = new Date("2027-02-14T20:00:00+02:00").getTime();
@@ -181,7 +181,8 @@
     }
 
     async function loadInvitation(){
-      const { data, error } = await supabase.from("events")
+      if(!sb){ document.querySelector(".note").textContent = "تعذر تشغيل نموذج التأكيد. حدّث الصفحة وحاول مرة أخرى."; return; }
+      const { data, error } = await sb.from("events")
         .select("*").eq("slug", eventSlug).eq("is_published", true).single();
       if(error || !data){
         document.querySelector("#rsvpForm button").disabled = true;
@@ -217,6 +218,7 @@
 
     document.getElementById("rsvpForm").addEventListener("submit", async function(e){
       e.preventDefault();
+      e.stopPropagation();
       if(!currentEvent){ alert("الدعوة لم تُحمّل بعد، حاول مرة أخرى."); return; }
       const button = this.querySelector("button");
       const name = document.getElementById("guestName").value.trim();
@@ -224,7 +226,7 @@
       const guests = Number(document.getElementById("guests").value);
       button.disabled = true;
       button.textContent = "جارٍ إرسال التأكيد...";
-      const { error } = await supabase.from("rsvps").insert({
+      const { error } = await sb.from("rsvps").insert({
         event_id: currentEvent.id,
         guest_name: name,
         attending: attendance,
@@ -234,10 +236,12 @@
       button.textContent = "إرسال التأكيد";
       if(error){
         console.error("RSVP insert error:", error);
-        alert("حصلت مشكلة أثناء إرسال التأكيد. حاول مرة أخرى.");
+        document.querySelector(".note").textContent = "لم يتم تسجيل الرد: " + (error.message || "حدث خطأ غير معروف");
+        alert("لم يتم تسجيل التأكيد. راجع الرسالة أسفل النموذج.");
         return;
       }
-      alert("شكرًا يا " + name + " ❤️ تم تسجيل تأكيدك بنجاح.");
+      document.querySelector(".note").textContent = "شكرًا يا " + name + " ❤️ تم تسجيل تأكيدك بنجاح.";
+      alert("تم تسجيل تأكيدك بنجاح ❤️");
       this.reset();
     });
   </script>
