@@ -229,7 +229,7 @@
       const { error } = await sb.from("rsvps").insert({
         event_id: currentEvent.id,
         guest_name: name,
-        attending: attendance,
+        attending: attendance === "يشرفني الحضور",
         guest_count: guests
       });
       button.disabled = false;
